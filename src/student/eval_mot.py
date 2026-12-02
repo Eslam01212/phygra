@@ -27,7 +27,7 @@ def student_path(profile):
     run = ROOT / "phygra_runs" / f"profile{profile}"
     exp = run if TAG == "all" else run / "ablations" / TAG
     return exp / "models" / f"student_zeroshot_profile{profile}.zip"
-N_EP = 30
+N_EP = 100
 SEED = 123
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
