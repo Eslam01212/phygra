@@ -7,8 +7,8 @@ evaluated on ONE common pool of transitions collected from all models' test
 episodes, so physics metrics differ only by encoder.
 """
 import os, glob, csv, math
-os.environ.setdefault("ROS_DOMAIN_ID", "1")
-os.environ.setdefault("GAZEBO_MASTER_URI", "http://127.0.0.1:1")
+os.environ["ROS_DOMAIN_ID"] = "1"
+os.environ["GAZEBO_MASTER_URI"] = "http://127.0.0.1:1"
 import numpy as np, torch
 from stable_baselines3 import PPO
 from env_teacher import RosNavEnv

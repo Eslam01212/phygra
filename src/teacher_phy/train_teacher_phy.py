@@ -6,8 +6,8 @@
 Saves only models/best_<variant>_s<seed>.zip (overwritten when validation improves).
 """
 import os, argparse
-os.environ.setdefault("ROS_DOMAIN_ID", "1")
-os.environ.setdefault("GAZEBO_MASTER_URI", "http://127.0.0.1:1")
+os.environ["ROS_DOMAIN_ID"] = "1"
+os.environ["GAZEBO_MASTER_URI"] = "http://127.0.0.1:1"
 import numpy as np, torch
 from stable_baselines3 import PPO
 from stable_baselines3.common.callbacks import BaseCallback
@@ -127,6 +127,8 @@ def main():
                                    net_arch=dict(pi=[256, 256, 128], vf=[256, 256, 128])))
     cb = PhysicsCallback(VARIANTS[a.variant], os.path.join(HERE, "models", f"best_{name}.zip"))
     model.learn(a.steps, callback=cb, tb_log_name=name)
+    if cb.best < 0:  # run shorter than one validation interval: validate and save once
+        cb._validate()
     env.close()
     open(os.path.join(HERE, "models", f"best_{name}.done"), "w").write(f"{cb.best}\n")
     print(f"[done] {name}: best validation success {cb.best:.3f}")
