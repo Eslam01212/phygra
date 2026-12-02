@@ -9,6 +9,9 @@ import numpy as np
 import torch
 
 DT = 0.1  # env_core step
+# Typical (mean) size of each term over 388 clean 24-step windows (motion, clearance,
+# time, depth SD). Dividing by these gives each quantity an equal say when w = 1.
+TERM_SCALE = (0.105, 0.459, 0.347, 1.428)
 
 
 def clearance(lidar):
@@ -48,10 +51,11 @@ def physical_graph(o0, o1, p0, p1, t, w):
     r = torch.stack((depth_sd(o0["depth"]), depth_sd(o1["depth"])), 1)
     ok = torch.isfinite(r).all(1)
     r = torch.nan_to_num(r) / .05
-    d = (w[0] * torch.cdist(move, move) / 3 ** .5
-         + w[1] * torch.cdist(clear, clear) / 6 ** .5
-         + w[2] * (t[:, None] - t[None]).abs() / (t.max() - t.min()).clamp_min(1e-3)
-         + w[3] * torch.cdist(r, r) / 2 ** .5 * (ok[:, None] & ok[None]))
+    s = TERM_SCALE
+    d = (w[0] / s[0] * torch.cdist(move, move) / 3 ** .5
+         + w[1] / s[1] * torch.cdist(clear, clear) / 6 ** .5
+         + w[2] / s[2] * (t[:, None] - t[None]).abs() / (t.max() - t.min()).clamp_min(1e-3)
+         + w[3] / s[3] * torch.cdist(r, r) / 2 ** .5 * (ok[:, None] & ok[None]))
     return _median_norm(d)
 
 
