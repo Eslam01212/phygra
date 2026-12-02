@@ -1,0 +1,4 @@
+profile=1
+best_checkpoint=student_fusion_ep000.pt
+validation=29/40
+test=34/50

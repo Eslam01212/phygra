@@ -1,0 +1,6 @@
+Traceback (most recent call last):
+  File "/home/ws/ugv_ws/physics/train_phygra.py", line 212, in <module>
+    main()
+  File "/home/ws/ugv_ws/physics/train_phygra.py", line 99, in main
+    raise FileNotFoundError(f"No PHyGRA dataset found in {TMP}")
+FileNotFoundError: No PHyGRA dataset found in /home/ws/ugv_ws/physics/phygra_runs/profile1/dataset

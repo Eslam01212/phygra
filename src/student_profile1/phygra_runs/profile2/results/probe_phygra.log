@@ -1,0 +1,6 @@
+[split] final synthetic rollout batch held out from probe fitting (NOT encoder training)
+SE(2) motion [dx,dy,dtheta] held-out R2 = [0.018 0.013 0.205]
+LiDAR [left,front,right] (m) held-out R2 = [0.581 0.675 0.84 ]
+Depth variability SD (m) held-out R2 = [0.112]
+Temporal continuity: 1-step=0.177, 10-step=0.580 (not a proof)
+WARNING: probes measure decodability of synthetic sensor targets; this is NOT real-robot validity or navigation success.

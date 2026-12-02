@@ -1,0 +1,16 @@
+[student encoder loaded and frozen] 1
+[Profile 3 validation] student_fusion_ep000.pt: 20/40
+[student encoder loaded and frozen] 1
+[Profile 3 validation] student_fusion_ep010.pt: 17/40
+[student encoder loaded and frozen] 1
+[Profile 3 validation] student_fusion_ep020.pt: 20/40
+[student encoder loaded and frozen] 1
+[Profile 3 validation] student_fusion_ep030.pt: 20/40
+[student encoder loaded and frozen] 1
+[Profile 3 validation] student_fusion_ep040.pt: 14/40
+[student encoder loaded and frozen] 1
+[Profile 3 validation] student_fusion_ep050.pt: 21/40
+[student encoder loaded and frozen] 1
+[selected] student_fusion_ep050.pt: 21/40
+[zero-shot TEST Profile 3] 31/50
+[saved] /home/ws/ugv_ws/physics/phygra_runs/profile3/models/student_fusion.pt and /home/ws/ugv_ws/physics/phygra_runs/profile3/models/student_zeroshot_profile3.zip

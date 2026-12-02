@@ -1,0 +1,7 @@
+epoch,checkpoint,successes,total
+0,student_fusion_ep000.pt,25,40
+10,student_fusion_ep010.pt,20,40
+20,student_fusion_ep020.pt,20,40
+30,student_fusion_ep030.pt,18,40
+40,student_fusion_ep040.pt,20,40
+50,student_fusion_ep050.pt,19,40
