@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Train every variant x seed (skips finished runs), then run the fair test.
 
-    python3 ZMAIN.py                 # 6 variants x 3 seeds, 200k steps each
-    SEEDS=0 STEPS=50000 python3 ZMAIN.py   # quick first pass
+    python3 ZMAIN.py                                  # 6 variants x 3 seeds, 200k steps each
+    SEEDS=0 STEPS=20000 N_TEST=20 python3 ZMAIN.py    # quick first pass
+N_TEST and ARMS are passed on to test_teacher_phy.py.
 """
 import os, subprocess, sys
 from train_teacher_phy import VARIANTS, HERE

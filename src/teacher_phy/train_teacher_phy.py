@@ -15,7 +15,7 @@ from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.vec_env import DummyVecEnv
 from env_teacher import RosNavEnv
 from nets_student import MultiModalExtractor
-from physics_aux import aux_loss, windows, DT
+from physics_aux import aux_loss, windows, terms, term_scale, DT
 
 # Weights for (motion, clearance, temporal, depth SD). None = plain PPO.
 VARIANTS = {"none": None, "all": (1, 1, 1, 1),
@@ -61,6 +61,7 @@ class PhysicsCallback(BaseCallback):
         super().__init__()
         self.w, self.path, self.best, self.rollouts = weights, path, -1.0, 0
         self.rng = np.random.RandomState(seed)  # own RNG for window sampling
+        self.scale = None  # per-term size, set from the first rollout (same for all variants of a seed)
 
     def _pose(self):
         c = self.env.unwrapped.core
@@ -93,14 +94,20 @@ class PhysicsCallback(BaseCallback):
         ws = windows(buf.episode_starts[:, 0])
         if not ws:
             return
+
+        def window(j):
+            i = torch.as_tensor(ws[j], device=DEVICE)
+            return ({k: v[i] for k, v in obs.items()}, {k: v[i + 1] for k, v in obs.items()},
+                    pose[i], pose[i + 1], i.float() * DT)
+
+        if self.scale is None:
+            self.scale = term_scale([terms(*window(j)) for j in range(len(ws))])
+            print("[physics term scale] motion, clearance, time, depth =", np.round(self.scale, 4), flush=True)
         losses = []
         for _ in range(AUX_STEPS):
             loss = 0
             for j in self.rng.randint(len(ws), size=AUX_BATCH):
-                i = torch.as_tensor(ws[j], device=DEVICE)
-                o0 = {k: v[i] for k, v in obs.items()}
-                o1 = {k: v[i + 1] for k, v in obs.items()}
-                loss = loss + aux_loss(enc, o0, o1, pose[i], pose[i + 1], i.float() * DT, self.w)
+                loss = loss + aux_loss(enc, *window(j), self.w, self.scale)
             loss = AUX_W * loss / AUX_BATCH
             self.opt.zero_grad(set_to_none=True)
             loss.backward()
@@ -136,7 +143,8 @@ def main():
     cb = PhysicsCallback(VARIANTS[a.variant], os.path.join(HERE, "models", f"best_{name}.zip"), a.seed)
     model.learn(a.steps, callback=cb, tb_log_name=name)
     env.close()
-    open(os.path.join(HERE, "models", f"best_{name}.done"), "w").write(f"{cb.best}\n")
+    open(os.path.join(HERE, "models", f"best_{name}.done"), "w").write(
+        f"best_val_success {cb.best}\nterm_scale {cb.scale}\n")
     print(f"[done] {name}: best validation success {cb.best:.3f}")
 
 
