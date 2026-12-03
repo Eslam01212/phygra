@@ -6,8 +6,8 @@
 Saves only models/best_<variant>_s<seed>.zip (overwritten when validation improves).
 """
 import os, argparse
-os.environ.setdefault("ROS_DOMAIN_ID", "1")
-os.environ.setdefault("GAZEBO_MASTER_URI", "http://127.0.0.1:1")
+os.environ["ROS_DOMAIN_ID"] = "1"
+os.environ["GAZEBO_MASTER_URI"] = "http://127.0.0.1:1"
 import numpy as np, torch
 from stable_baselines3 import PPO
 from stable_baselines3.common.callbacks import BaseCallback
@@ -24,7 +24,12 @@ VARIANTS = {"none": None, "all": (1, 1, 1, 1),
 STEPS, EVAL_EVERY = 200_000, 5  # evaluate every 5 rollouts (~10k steps)
 AUX_W, AUX_LR, AUX_STEPS, AUX_BATCH = 1.0, 1e-4, 32, 8
 N_VAL, VAL_GOAL_SEED, VAL_RESET_SEED = 40, 1001, 30_000
-DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+# Reproducibility: CPU + single thread + deterministic kernels (the nets are tiny, CPU is fine).
+# Set PHY_DEVICE=cuda to trade exact repeatability for speed.
+DEVICE = os.getenv("PHY_DEVICE", "cpu")
+torch.set_num_threads(1)
+torch.use_deterministic_algorithms(True, warn_only=True)
+torch.backends.cudnn.deterministic, torch.backends.cudnn.benchmark = True, False
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -33,8 +38,10 @@ def goals(env, n, seed, name):
     path = os.path.join(HERE, "models", name)
     if not os.path.exists(path):
         core = env.unwrapped.core
+        state = core.rng.get_state()  # don't disturb the env RNG: first and later runs must match
         core.rng.seed(seed)
         np.save(path, np.array([core.sample_goal() for _ in range(n)], np.float32))
+        core.rng.set_state(state)
     return np.load(path)
 
 
@@ -50,9 +57,10 @@ def success_rate(model, env, goal_set, seed0):
 
 
 class PhysicsCallback(BaseCallback):
-    def __init__(self, weights, path):
+    def __init__(self, weights, path, seed):
         super().__init__()
         self.w, self.path, self.best, self.rollouts = weights, path, -1.0, 0
+        self.rng = np.random.RandomState(seed)  # own RNG for window sampling
 
     def _pose(self):
         c = self.env.unwrapped.core
@@ -88,7 +96,7 @@ class PhysicsCallback(BaseCallback):
         losses = []
         for _ in range(AUX_STEPS):
             loss = 0
-            for j in np.random.randint(len(ws), size=AUX_BATCH):
+            for j in self.rng.randint(len(ws), size=AUX_BATCH):
                 i = torch.as_tensor(ws[j], device=DEVICE)
                 o0 = {k: v[i] for k, v in obs.items()}
                 o1 = {k: v[i + 1] for k, v in obs.items()}
@@ -125,7 +133,7 @@ def main():
                 policy_kwargs=dict(features_extractor_class=MultiModalExtractor,
                                    features_extractor_kwargs=dict(features_dim=64),
                                    net_arch=dict(pi=[256, 256, 128], vf=[256, 256, 128])))
-    cb = PhysicsCallback(VARIANTS[a.variant], os.path.join(HERE, "models", f"best_{name}.zip"))
+    cb = PhysicsCallback(VARIANTS[a.variant], os.path.join(HERE, "models", f"best_{name}.zip"), a.seed)
     model.learn(a.steps, callback=cb, tb_log_name=name)
     env.close()
     open(os.path.join(HERE, "models", f"best_{name}.done"), "w").write(f"{cb.best}\n")
