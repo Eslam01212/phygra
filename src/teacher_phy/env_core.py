@@ -50,7 +50,7 @@ class RosNavCore:
         self.depth_h, self.depth_w = 60, 80
         self.lidar_size, self.prop_size = 180, 4
         self.dt, self.safe, self.max_steps = 0.1, 0.3, 1000
-        self.dist_norm, self.v_max, self.w_max = 10.0, 0.4, 1.8
+        self.dist_norm, self.v_max, self.w_max = 10.0, 0.8, 5.6
         self.step_i, self.prev_dist = 0, 999.0
         self.prev_min_scan = self.scan_range_max
         self.goal_spawned = False
