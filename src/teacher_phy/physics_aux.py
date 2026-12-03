@@ -13,7 +13,7 @@ import torch
 DT = 0.1           # env step (s)
 LIDAR_MAX = 3.5    # m, LiDAR normalisation in env_utils
 DEPTH_MAX = 5.0    # m, depth normalisation in env_utils
-MOTION_UNIT = (0.08, 0.08, 0.56)  # max step: v_max*DT, v_max*DT, w_max*DT (0.8 m/s, 5.6 rad/s)
+MOTION_UNIT = (0.08, 0.08, 0.93)  # max step: v_max*DT, v_max*DT, w_max*DT (0.8 m/s, 5.6 rad/s)
 
 
 # ---------- physical quantities (all from clean obs + odometry) ----------

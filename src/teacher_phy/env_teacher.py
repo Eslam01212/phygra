@@ -55,7 +55,11 @@ class RosNavEnv(gym.Env):
         t = Twist()
         t.linear.x = c.v_max * (float(action[0]) + 1.0) * 0.5
         #t.linear.x = c.v_max * float(action[0])
-        t.angular.z = c.w_max * float(action[1])
+        #t.angular.z = c.w_max * float(action[1])
+        w = c.w_max * float(action[1])
+        w_lim = 2.0 * (c.v_max - abs(t.linear.x)) / 0.172   # each wheel stays at or below 0.8 m/s
+        t.angular.z = float(np.clip(w, -w_lim, w_lim))
+
         c.cmd_pub.publish(t)
         c._advance(c.dt)        
 
