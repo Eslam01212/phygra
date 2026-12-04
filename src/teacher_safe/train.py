@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
-"""PPO Teacher, plain or with 2 physical auxiliary losses (clearance + terrain roughness).
+"""PPO Teacher, plain or with physical auxiliary losses (clearance + terrain roughness).
 
     python3 train.py --run ppo     --seed 0      # plain PPO
-    python3 train.py --run ppo_aux --seed 0      # PPO + aux head z -> [clearance, roughness]
+    python3 train.py --run ppo_aux --seed 0      # PPO + aux head z -> future clearance / roughness
+
+The aux head predicts, from z, the WORST clearance (left/front/right) and roughness
+(left/centre/right) over the next second (physics.HORIZON steps). Current values are an easy
+function of the input; predicting the next second forces z to model motion toward risk.
 
 Saves only the best checkpoint (overwritten when validation success improves):
     models/best_<run>_s<seed>.zip       the PPO model
-    models/best_<run>_s<seed>_head.pt   the aux head + rough_max (ppo_aux only, used by the shield)
+    models/best_<run>_s<seed>_head.pt   the aux head + rough_max values (ppo_aux only, used by the shields)
 """
 import os, argparse
 os.environ["ROS_DOMAIN_ID"] = "1"
@@ -18,7 +22,7 @@ from stable_baselines3.common.monitor import Monitor
 from stable_baselines3.common.vec_env import DummyVecEnv
 from env_teacher import RosNavEnv
 from nets_student import MultiModalExtractor
-from physics import targets
+from physics import now, future, NAMES, CENTRE
 
 RUNS = ("ppo", "ppo_aux")
 STEPS, EVAL_EVERY = 200_000, 5                 # validate every 5 rollouts (~10k steps)
@@ -33,12 +37,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 class AuxHead(nn.Module):
-    """z (64) -> [clearance, roughness] in metres. `mean`, `scale` = target mean / SD from the first rollout."""
-    def __init__(self, z_dim=64):
+    """z (64) -> 6 future targets in metres (physics.NAMES). `mean`, `scale` from the first rollout."""
+    def __init__(self, z_dim=64, n=len(NAMES)):
         super().__init__()
-        self.lin = nn.Linear(z_dim, 2)
-        self.register_buffer("mean", torch.zeros(2))
-        self.register_buffer("scale", torch.ones(2))
+        self.lin = nn.Linear(z_dim, n)
+        self.register_buffer("mean", torch.zeros(n))
+        self.register_buffer("scale", torch.ones(n))
 
     def forward(self, z):
         return self.lin(z) * self.scale + self.mean
@@ -72,7 +76,7 @@ class Callback(BaseCallback):
         super().__init__()
         self.aux, self.name, self.best, self.rollouts = aux, name, -1.0, 0
         self.rng = np.random.RandomState(seed)   # own RNG for aux minibatches
-        self.rough_seen = []
+        self.rough_future, self.rough_now = [], []   # centre roughness, for the shields' rough_max
 
     def _on_training_start(self):
         self.env = self.training_env.envs[0]
@@ -96,14 +100,16 @@ class Callback(BaseCallback):
         """A few Adam steps on MSE(head(z), physical targets) over the rollout just collected."""
         buf, enc = self.model.rollout_buffer, self.model.policy.features_extractor
         obs = {k: torch.as_tensor(v[:, 0], device=DEVICE) for k, v in buf.observations.items()}
-        y = targets(obs)                                       # (N, 2) metres
-        self.rough_seen += y[:, 1][torch.isfinite(y[:, 1])].tolist()
+        y_now = now(obs).cpu().numpy()                         # (N, 6) metres, this step
+        yn = future(y_now, buf.episode_starts[:, 0])           # (N, 6) worst over the next second
+        self.rough_now += [v for v in y_now[:, CENTRE] if np.isfinite(v)]
+        self.rough_future += [v for v in yn[:, CENTRE] if np.isfinite(v)]
+        y = torch.as_tensor(yn, dtype=torch.float32, device=DEVICE)
         if self.rollouts == 0:                                 # fix the target mean / SD once
-            yn = y.cpu().numpy()
             self.head.mean.copy_(torch.as_tensor(np.nanmean(yn, 0)))
             self.head.scale.copy_(torch.as_tensor(np.maximum(np.nanstd(yn, 0), 0.01)))
-            print("[aux targets] mean", self.head.mean.cpu().numpy().round(3),
-                  "SD", self.head.scale.cpu().numpy().round(3), "(clearance, roughness in m)", flush=True)
+            print("[aux targets]", NAMES, "\n  mean", self.head.mean.cpu().numpy().round(3),
+                  "\n  SD  ", self.head.scale.cpu().numpy().round(3), flush=True)
         losses = []
         for _ in range(AUX_STEPS):
             i = torch.as_tensor(self.rng.randint(len(y), size=AUX_BATCH), device=DEVICE)
@@ -126,7 +132,8 @@ class Callback(BaseCallback):
             self.model.save(path + ".zip")
             if self.aux:
                 torch.save({"head": self.head.state_dict(),
-                            "rough_max": float(np.percentile(self.rough_seen, ROUGH_PCT))}, path + "_head.pt")
+                            "rough_max": float(np.percentile(self.rough_future, ROUGH_PCT)),
+                            "rough_max_raw": float(np.percentile(self.rough_now, ROUGH_PCT))}, path + "_head.pt")
         self.model._last_obs = self.training_env.reset()       # validation moved the robot
         self.model._last_episode_starts = np.ones(1, dtype=bool)
 

@@ -19,4 +19,4 @@ for seed in SEEDS:
                        cwd=HERE, check=True)
 
 subprocess.run([sys.executable, "test.py"], cwd=HERE, check=True)
-print("\nDONE: see results/summary.csv")
+print("\nDONE: see results/summary_<MAP>.csv")
