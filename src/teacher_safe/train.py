@@ -2,15 +2,17 @@
 """PPO Teacher, plain or with physical auxiliary losses (clearance + terrain roughness).
 
     python3 train.py --run ppo     --seed 0      # plain PPO
-    python3 train.py --run ppo_aux --seed 0      # PPO + aux head z -> future clearance / roughness
+    python3 train.py --run ppo_aux --seed 0      # PPO + aux loss + risk head
 
-The aux head predicts, from z, the WORST clearance (left/front/right) and roughness
-(left/centre/right) over the next second (physics.HORIZON steps). Current values are an easy
-function of the input; predicting the next second forces z to model motion toward risk.
+Two linear heads on z, both trained after each rollout:
+  aux head   z -> CURRENT clearance (L/F/R) + roughness (L/C/R). Its loss trains the encoder too:
+             this is the auxiliary loss that shapes z.
+  risk head  z.detach() -> WORST clearance / roughness over the NEXT second (physics.HORIZON).
+             No gradient reaches the encoder, so it cannot disturb PPO. Only the shield uses it.
 
 Saves only the best checkpoint (overwritten when validation success improves):
     models/best_<run>_s<seed>.zip       the PPO model
-    models/best_<run>_s<seed>_head.pt   the aux head + rough_max values (ppo_aux only, used by the shields)
+    models/best_<run>_s<seed>_head.pt   risk head ('head'), aux head, rough_max values (ppo_aux only)
 """
 import os, argparse
 os.environ["ROS_DOMAIN_ID"] = "1"
@@ -82,8 +84,9 @@ class Callback(BaseCallback):
         self.env = self.training_env.envs[0]
         self.val = goals(self.env, N_VAL, VAL_GOAL_SEED, "val_goals_40.npy")
         if self.aux:
-            self.head = AuxHead().to(DEVICE)
-            params = list(self.model.policy.features_extractor.parameters()) + list(self.head.parameters())
+            self.aux_head, self.head = AuxHead().to(DEVICE), AuxHead().to(DEVICE)  # head = risk head
+            params = (list(self.model.policy.features_extractor.parameters())
+                      + list(self.aux_head.parameters()) + list(self.head.parameters()))
             self.opt = torch.optim.Adam(params, lr=AUX_LR)
 
     def _on_step(self):
@@ -96,31 +99,41 @@ class Callback(BaseCallback):
         if self.rollouts % EVAL_EVERY == 0:
             self._validate()
 
+    @staticmethod
+    def _mse(head, z, y):
+        err = (head(z) - y) / head.scale
+        ok = torch.isfinite(err)                               # roughness may be NaN (sky / wall only)
+        return (err[ok] ** 2).mean()
+
     def _aux_step(self):
-        """A few Adam steps on MSE(head(z), physical targets) over the rollout just collected."""
+        """A few Adam steps over the rollout just collected: aux loss (current targets, trains the
+        encoder) + risk loss (future targets, on detached z, trains the risk head only)."""
         buf, enc = self.model.rollout_buffer, self.model.policy.features_extractor
         obs = {k: torch.as_tensor(v[:, 0], device=DEVICE) for k, v in buf.observations.items()}
         y_now = now(obs).cpu().numpy()                         # (N, 6) metres, this step
         yn = future(y_now, buf.episode_starts[:, 0])           # (N, 6) worst over the next second
         self.rough_now += [v for v in y_now[:, CENTRE] if np.isfinite(v)]
         self.rough_future += [v for v in yn[:, CENTRE] if np.isfinite(v)]
-        y = torch.as_tensor(yn, dtype=torch.float32, device=DEVICE)
-        if self.rollouts == 0:                                 # fix the target mean / SD once
-            self.head.mean.copy_(torch.as_tensor(np.nanmean(yn, 0)))
-            self.head.scale.copy_(torch.as_tensor(np.maximum(np.nanstd(yn, 0), 0.01)))
-            print("[aux targets]", NAMES, "\n  mean", self.head.mean.cpu().numpy().round(3),
-                  "\n  SD  ", self.head.scale.cpu().numpy().round(3), flush=True)
-        losses = []
+        y_aux = torch.as_tensor(y_now, dtype=torch.float32, device=DEVICE)
+        y_risk = torch.as_tensor(yn, dtype=torch.float32, device=DEVICE)
+        if self.rollouts == 0:                                 # fix each head's target mean / SD once
+            for head, t in ((self.aux_head, y_now), (self.head, yn)):
+                head.mean.copy_(torch.as_tensor(np.nanmean(t, 0)))
+                head.scale.copy_(torch.as_tensor(np.maximum(np.nanstd(t, 0), 0.01)))
+            print("[aux targets now]", NAMES, "\n  mean", self.aux_head.mean.cpu().numpy().round(3),
+                  "\n  SD  ", self.aux_head.scale.cpu().numpy().round(3), flush=True)
+        aux_l, risk_l = [], []
         for _ in range(AUX_STEPS):
-            i = torch.as_tensor(self.rng.randint(len(y), size=AUX_BATCH), device=DEVICE)
-            err = (self.head(enc({k: v[i] for k, v in obs.items()})) - y[i]) / self.head.scale
-            ok = torch.isfinite(err)                           # roughness may be NaN (sky / wall only)
-            loss = AUX_W * (err[ok] ** 2).mean()
+            i = torch.as_tensor(self.rng.randint(len(y_aux), size=AUX_BATCH), device=DEVICE)
+            z = enc({k: v[i] for k, v in obs.items()})
+            la = self._mse(self.aux_head, z, y_aux[i])         # shapes z
+            lr = self._mse(self.head, z.detach(), y_risk[i])   # risk head only
             self.opt.zero_grad(set_to_none=True)
-            loss.backward()
+            (AUX_W * la + lr).backward()
             self.opt.step()
-            losses.append(loss.item())
-        self.logger.record("aux/loss", float(np.mean(losses)))
+            aux_l.append(la.item()); risk_l.append(lr.item())
+        self.logger.record("aux/loss", float(np.mean(aux_l)))
+        self.logger.record("aux/risk_loss", float(np.mean(risk_l)))
 
     def _validate(self):
         score = success_rate(self.model, self.env, self.val, VAL_RESET_SEED)
@@ -131,7 +144,7 @@ class Callback(BaseCallback):
             path = os.path.join(HERE, "models", f"best_{self.name}")
             self.model.save(path + ".zip")
             if self.aux:
-                torch.save({"head": self.head.state_dict(),
+                torch.save({"head": self.head.state_dict(), "aux_head": self.aux_head.state_dict(),
                             "rough_max": float(np.percentile(self.rough_future, ROUGH_PCT)),
                             "rough_max_raw": float(np.percentile(self.rough_now, ROUGH_PCT))}, path + "_head.pt")
         self.model._last_obs = self.training_env.reset()       # validation moved the robot

@@ -6,7 +6,7 @@ Step 1 is only to measure success rate. No ablation, probes or latent analysis y
 | run | training | at test |
 |---|---|---|
 | `ppo` | plain PPO | policy alone |
-| `ppo_aux` | PPO + aux head z -> future clearance / roughness (MSE) | policy alone |
+| `ppo_aux` | PPO + aux loss z -> current clearance / roughness (MSE, shapes z) + risk head on detached z -> next-second worst values | policy alone |
 | `ppo_aux_shield` | same model as `ppo_aux` (no extra training) | shield caps speed from z's prediction (next second) |
 | `ppo_aux_shield_raw` | same model as `ppo_aux` | same shield, from the raw sensors at this step (baseline) |
 
@@ -14,7 +14,8 @@ Step 1 is only to measure success rate. No ablation, probes or latent analysis y
 - `physics.py`: the 2 quantities, per direction. `clearance` = 20th percentile of the LiDAR ranges in the
   left / front (±30°) / right sectors (m). `roughness` = left-right SD of depth in each lower-image row,
   averaged over rows, in the left / centre / right image thirds (m). Flat ground gives ~0.
-  The aux targets are the WORST value over the next 1 s (min clearance, max roughness) in the same episode.
+  Aux loss targets = current values (train the encoder). Risk head targets = WORST value over the next 1 s
+  (min clearance, max roughness) in the same episode, trained on detached z (never touches the encoder or PPO).
 - `train.py`: PPO. For `ppo_aux`, after each rollout it runs 32 Adam steps on the encoder and the aux head.
   Saves the best checkpoint only: `models/best_<run>_s<seed>.zip`, plus `_head.pt` (head + `rough_max`).
 - `shield.py`: `v <= (front - 0.45)/0.5` and `v <= 0.8 (1 - rough/rough_max)` (min 0.3 m/s); the smaller cap wins.
