@@ -1,0 +1,5 @@
+run,seeds,episodes,success,success_ci95,success_seed_sd,collision,tilt,timeout,steps_success,interventions,p_success_vs_ppo,p_success_vs_ppo_aux
+ppo,3,300,0.617,"[0.561, 0.670]",0.033,0.157,0.223,0.003,203.0,0.0,1.0,0.3071
+ppo_aux,3,300,0.657,"[0.601, 0.708]",0.045,0.15,0.123,0.07,197.1,0.0,0.3071,1.0
+ppo_aux_shield,3,300,0.73,"[0.677, 0.777]",0.054,0.113,0.103,0.053,219.3,0.137,0.002,0.0032
+ppo_aux_shield_raw,3,300,0.677,"[0.622, 0.727]",0.039,0.143,0.13,0.05,209.7,0.115,0.1172,0.4966
