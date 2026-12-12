@@ -478,6 +478,11 @@ def f3_forest(w, maps, boots, plt):
             lo, hi = ci(boots[o][key])
             good = (dv > 0) if o == "success" else (dv < 0)
             c = COLOR["ppo_aux"] if good else COLOR["ppo"]
+            if wp[f"{o}_ppo_aux"].sum() + wp[f"{o}_ppo"].sum() == 0:   # no events on this map
+                ax.text(0, yi, "  no events", va="center", ha="left", fontsize=7, color="#666666")
+                continue
+            if dv == 0:
+                c = "#666666"
             ax.plot([100 * lo, 100 * hi], [yi, yi], color=c, lw=2)
             ax.scatter(100 * dv, yi, s=60 if key == "pooled" else 30, marker="D" if key == "pooled" else "o",
                        color=c, zorder=3)
