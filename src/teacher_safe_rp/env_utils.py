@@ -163,7 +163,7 @@ def augment_prop_norm(x, p, rng):
     x = np.asarray(x, np.float32).copy()
 
     # Keep [goal distance, goal heading] and [roll, pitch] clean; corrupt only [v, w].
-    y = x[2:4].copy()
+    y = x[4:6].copy()
     y = y * float(p.get("prop_vw_scale", 1.0)) + float(p.get("prop_vw_bias", 0.0))
 
     s = float(p.get("prop_vw_noise_std", p.get("prop_noise_std", 0.0)))
@@ -178,7 +178,7 @@ def augment_prop_norm(x, p, rng):
     if levels >= 2:
         y = np.round((y + 1.0) * 0.5 * (levels - 1)) / (levels - 1) * 2.0 - 1.0
 
-    x[2:4] = np.clip(y, -1.0, 1.0)
+    x[4:6] = np.clip(y, -1.0, 1.0)
     return x.astype(np.float32)
 
 
@@ -200,14 +200,15 @@ def goal_feats(x, y, yaw, goal_x, goal_y):
 TILT_NORM = math.radians(30.0)   # roll / pitch scale = the tilt limit in compute_reward
 
 
-def navigation_feats(dist, hdiff, linear_vel, angular_vel, dist_norm, v_max, w_max, roll, pitch):
+def navigation_feats(dist, hdiff, roll, pitch, linear_vel, angular_vel, dist_norm, v_max, w_max):
+    """prop = [d, psi, roll, pitch, v, w], each in [-1, 1] (same order as GAN gan_v1)."""
     return np.array([
         2.0 * min(dist / dist_norm, 1.0) - 1.0,
         hdiff / math.pi,
-        np.clip(linear_vel / max(v_max, 1e-3), -1.0, 1.0),
-        np.clip(angular_vel / max(w_max, 1e-3), -1.0, 1.0),
         np.clip(roll / TILT_NORM, -1.0, 1.0),
         np.clip(pitch / TILT_NORM, -1.0, 1.0),
+        np.clip(linear_vel / max(v_max, 1e-3), -1.0, 1.0),
+        np.clip(angular_vel / max(w_max, 1e-3), -1.0, 1.0),
     ], np.float32)
 
 
