@@ -6,10 +6,12 @@ Copy of `../teacher_safe` with ONE change: the proprioception (`prop`) input has
 |---|---|---|
 | 0 | goal distance | `2 min(d/10, 1) - 1` (unchanged) |
 | 1 | goal heading | `h / pi` (unchanged) |
-| 2 | linear speed | `v / v_max` (unchanged) |
-| 3 | angular speed | `w / w_max` (unchanged) |
-| 4 | **roll** (IMU) | `roll / 30 deg`, clipped to [-1, 1] (30 deg = the tilt limit that ends an episode) |
-| 5 | **pitch** (IMU) | `pitch / 30 deg`, clipped to [-1, 1] |
+| 2 | **roll** (IMU) | `roll / 30 deg`, clipped to [-1, 1] (30 deg = the tilt limit that ends an episode) |
+| 3 | **pitch** (IMU) | `pitch / 30 deg`, clipped to [-1, 1] |
+| 4 | linear speed | `v / v_max` (unchanged) |
+| 5 | angular speed | `w / w_max` (unchanged) |
+
+Same order and scaling as the GAN project (`src/gan_v1`).
 
 Code changed: `env_core.py` (prop_size 6, passes roll / pitch), `env_utils.py` (`navigation_feats`;
 `augment_prop_norm` still corrupts only v, w), `nets_student.py` (default prop_size 6).
