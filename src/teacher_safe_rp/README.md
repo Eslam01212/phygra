@@ -19,6 +19,16 @@ Everything else (reward, PPO settings, aux loss, shield, test, statistics) is id
 `models/` starts with the same validation and test goal files as `../teacher_safe`, so the goals match.
 `../teacher_safe` (the paper version and its 4-input models) is untouched.
 
+## LiDAR: 261 beams picked by angle (for the real robot)
+
+The real lidar is always NaN behind the robot (~136..224 deg) and has a different beam count per message,
+so the policy now gets **261 beams, one per degree from -130 to +130 deg (right to left)**, picked by angle
+(`env_utils.LIDAR_DEG`, `pick_deg`). Sim and real give the same beams. The collision check still uses
+the front +-45 deg. `physics.clearance` uses the same L / F / R sectors as before (new indices).
+`real_lidar.py`: the same conversion for the real `/scan` (rotate +90 deg, pick by angle, NaN -> 3.5 m, cap 3.5 m).
+`check_lidar_beams.py`: with Gazebo up, checks the new beams equal the old ones inside +-90 deg.
+Old 180-beam checkpoints do not load: retrain from scratch.
+
 ## Original description (teacher_safe)
 
 Rough, non-flat terrain: episodes fail by **collision** (needs LiDAR) or by **tilt** (needs depth).
