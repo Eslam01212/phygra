@@ -21,9 +21,10 @@ FRONT, CENTRE = 1, 4               # columns the shield uses
 
 
 def clearance(lidar):
-    """lidar: (B, 180) in [-1, 1], index 0 = straight ahead, left first -> (B, 3) metres [L, F, R]."""
+    """lidar: (B, 261) in [-1, 1], index i = (i - 130) deg, right to left (env_utils.LIDAR_DEG)
+    -> (B, 3) metres [L, F, R]. Same beams as before: left 30..89, front -30..29, right -90..-31 deg."""
     x = (lidar + 1.0) * LIDAR_MAX / 2
-    sectors = (x[:, 30:90], torch.cat((x[:, :30], x[:, 150:]), 1), x[:, 90:150])
+    sectors = (x[:, 160:220], x[:, 100:160], x[:, 40:100])
     return torch.stack([s.quantile(0.2, dim=1) for s in sectors], 1)
 
 

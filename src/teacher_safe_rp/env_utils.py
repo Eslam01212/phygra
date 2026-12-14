@@ -182,6 +182,24 @@ def augment_prop_norm(x, p, rng):
     return x.astype(np.float32)
 
 
+# LiDAR beams fed to the policy, by robot-frame angle (0 = forward, + = left), right to left.
+# The real lidar is always NaN from about 136 to 224 deg (rear), so +-130 deg keeps a margin.
+# Picked by angle, so the sim (1 deg beams) and the real lidar (~0.72 deg beams) give the same 261 beams.
+LIDAR_DEG = np.arange(-130, 131).astype(np.float64)   # 261 beams, index i = (i - 130) deg
+FRONT90_DEG = np.arange(-45, 45).astype(np.float64)   # collision check, same beams as the old scan[:45] + scan[-45:]
+
+
+def scan_angles(msg, offset=0.0):
+    """Robot-frame angle (rad) of every beam. offset: lidar-to-robot rotation (rad), 0 in sim."""
+    return float(msg.angle_min) + np.arange(len(msg.ranges)) * float(msg.angle_increment) + offset
+
+
+def pick_deg(scan, ang, degs):
+    """Nearest beam to each wanted angle (deg); ang is each beam's angle in rad."""
+    d = (ang[None, :] - np.radians(degs)[:, None] + math.pi) % (2.0 * math.pi) - math.pi
+    return np.asarray(scan)[np.argmin(np.abs(d), axis=1)]
+
+
 def lidar_full_norm(scan, size, rmin, rmax):
     if scan is None:
         return np.zeros(size, np.float32)
