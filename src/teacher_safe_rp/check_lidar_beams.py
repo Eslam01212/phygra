@@ -6,8 +6,9 @@ and that the front +-45 deg collision beams are identical.
     python3 check_lidar_beams.py
 """
 import os
-os.environ.setdefault("ROS_DOMAIN_ID", "1")
-os.environ.setdefault("GAZEBO_MASTER_URI", "http://127.0.0.1:1")
+os.environ["ROS_DOMAIN_ID"] = "1"                       # same as train.py / test.py, whatever the shell has
+os.environ["GAZEBO_MASTER_URI"] = "http://127.0.0.1:1"
+import time
 import numpy as np, rclpy
 from sensor_msgs.msg import LaserScan
 from env_utils import FRONT90_DEG, LIDAR_DEG, pick_deg, scan_angles
@@ -16,8 +17,12 @@ rclpy.init()
 node = rclpy.create_node("check_lidar_beams")
 got = []
 node.create_subscription(LaserScan, "/scan", got.append, 10)
+print("waiting for /scan on ROS_DOMAIN_ID=1 ...", flush=True)
+t0 = time.time()
 while not got:
     rclpy.spin_once(node, timeout_sec=0.5)
+    if time.time() - t0 > 15:
+        raise SystemExit("no /scan in 15 s on ROS_DOMAIN_ID=1: is Gazebo up from gz.sh?")
 msg = got[0]
 n = len(msg.ranges)
 print(f"sim scan: {n} beams, angle_min {np.degrees(msg.angle_min):.3f} deg, "
